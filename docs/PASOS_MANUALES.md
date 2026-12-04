@@ -213,6 +213,8 @@ docker volume create oracle-26ai-datos
 docker run -d --name oracle-26ai \
   -p 127.0.0.1:1521:1521 \
   -v oracle-26ai-datos:/opt/oracle/oradata \
+  --shm-size 1g --pids-limit 2048 \
+  --log-driver json-file --log-opt max-size=20m --log-opt max-file=3 \
   -e ORACLE_CHARACTERSET=AL32UTF8 \
   --restart unless-stopped \
   container-registry.oracle.com/database/free:latest
@@ -224,13 +226,15 @@ docker run -d --name oracle-26ai \
 docker run -d --name oracle-21c-xe \
   -p 127.0.0.1:1521:1521 \
   -v oracle-21c-xe-datos:/opt/oracle/oradata \
+  --shm-size 1g --pids-limit 2048 \
+  --log-driver json-file --log-opt max-size=20m --log-opt max-file=3 \
   -e ORACLE_RANDOM_PASSWORD=yes \
   --restart unless-stopped \
   gvenzl/oracle-xe:21
 ```
 
-Para **11g XE** cambia la ruta de datos y añade memoria compartida:
-`-v oracle-11g-xe-datos:/u01/app/oracle/oradata --shm-size=1g` con la imagen `gvenzl/oracle-xe:11`.
+Para **11g XE** cambia la ruta de datos a `-v oracle-11g-xe-datos:/u01/app/oracle/oradata` con la
+imagen `gvenzl/oracle-xe:11` (y si tienes poca RAM añade `--memory 1536m`).
 
 **Enterprise / Standard Edition (19c o 21c):**
 
@@ -238,6 +242,8 @@ Para **11g XE** cambia la ruta de datos y añade memoria compartida:
 docker run -d --name oracle-19c-ee \
   -p 127.0.0.1:1521:1521 \
   -v oracle-19c-ee-datos:/opt/oracle/oradata \
+  --shm-size 2g --pids-limit 2048 \
+  --log-driver json-file --log-opt max-size=20m --log-opt max-file=3 \
   -e ORACLE_SID=ORCLCDB -e ORACLE_PDB=ORCLPDB1 \
   -e ORACLE_EDITION=enterprise \
   -e ORACLE_CHARACTERSET=AL32UTF8 \
@@ -245,13 +251,14 @@ docker run -d --name oracle-19c-ee \
   container-registry.oracle.com/database/enterprise:19.3.0.0
 ```
 
-(Para Standard Edition 2: `-e ORACLE_EDITION=standard`.)
+(Para Standard Edition 2: `-e ORACLE_EDITION=standard`. En Windows PowerShell estos mismos comandos
+`docker run` funcionan sustituyendo `\` por el acento grave `` ` `` al final de cada línea.)
 
 Notas:
 
-- `-p 127.0.0.1:1521:1521` solo permite conexiones desde tu equipo. Para aceptar conexiones
-  de tu red usa `-p 1521:1521`. Si ya tienes otra base de datos en el 1521, usa otro puerto
-  del equipo: `-p 127.0.0.1:1522:1521`.
+- `-p 127.0.0.1:1521:1521` solo permite conexiones locales. Si necesitas acceso desde otro equipo,
+  es más seguro mantener `127.0.0.1` y usar un túnel SSH (`ssh -N -L 1521:127.0.0.1:1521 usuario@servidor`)
+  que exponer `-p 1521:1521` sin cifrar.
 - El volumen guarda la base de datos: si borras el contenedor, los datos siguen ahí.
 - No pasamos la contraseña con `-e ORACLE_PWD=...` ni `-e ORACLE_PASSWORD=...` para que no quede
   visible en `docker inspect`: la imagen genera una aleatoria temporal y en el paso 9 la cambiamos por la nuestra.
@@ -392,3 +399,45 @@ sudo usermod -aG docker "$USER"      # cierra sesión para usar docker sin sudo
 ```
 
 Después sigue desde el paso 6 (usa `sudo docker ...` hasta que cierres sesión).
+
+---
+
+## Anexo B: Instalación manual en Windows 10 y 11
+
+En PowerShell (los mismos pasos que automatiza `oracle-db.ps1`):
+
+1. **Activar WSL 2** (en PowerShell como Administrador; requiere reiniciar si no estaba activo):
+
+   ```powershell
+   wsl --install --no-distribution
+   wsl --set-default-version 2
+   ```
+
+2. **Instalar Docker Desktop** (con `winget` o desde `desktop.docker.com` verificando firma digital):
+
+   ```powershell
+   winget install --id Docker.DockerDesktop --exact --source winget
+   ```
+
+3. **Arrancar Docker Desktop**, aceptar el acuerdo y comprobar que responde:
+
+   ```powershell
+   docker info
+   ```
+
+4. **Crear volumen y contenedor** (por ejemplo 26ai de Docker Hub, escuchando solo en `127.0.0.1`):
+
+   ```powershell
+   docker volume create oracle-26ai-datos
+   docker run -d --name oracle-26ai `
+     -p 127.0.0.1:1521:1521 `
+     -v oracle-26ai-datos:/opt/oracle/oradata `
+     --shm-size 1g --pids-limit 2048 `
+     --log-driver json-file --log-opt max-size=20m --log-opt max-file=3 `
+     -e ORACLE_RANDOM_PASSWORD=yes `
+     --restart unless-stopped `
+     docker.io/gvenzl/oracle-free:23
+   ```
+
+5. Sigue los pasos 8, 9 y 10 de esta guía (`docker logs -f oracle-26ai` y `docker exec -it oracle-26ai sqlplus / as sysdba`).
+

@@ -1,191 +1,152 @@
-# Solución de problemas
+# Solución de problemas (Linux y Windows)
 
-Antes de nada, ejecuta el diagnóstico. Revisa requisitos, Docker, red y estado de la base de datos:
+Antes de probar cambios a ciegas, lanza el diagnóstico y la auditoría:
 
 ```bash
-oracle-db comprobar          # o: ./oracle-db.sh comprobar
+oracle-db comprobar
+oracle-db seguridad
 ```
 
-Los registros detallados de cada instalación están en `~/.local/state/oracle-db/`.
+En Windows: `oracle-db.cmd comprobar` (o `oracle-db comprobar` una vez instalado en el `PATH`).
+
+Los registros están en:
+- Linux: `~/.local/state/oracle-db/`
+- Windows: `%LOCALAPPDATA%\oracle-db\logs\`
 
 ---
 
-## Las ventanas (interfaz gráfica)
+## Equipos con poca RAM, poco disco o sin permisos de administrador
 
-### No veo la ventana del asistente
+### «Memoria RAM o espacio libre insuficiente» al intentar instalar Docker
 
-Puede haberse abierto **detrás de otras ventanas**: búscala con `Alt + Tab`. Las ventanas se llaman
-«Bienvenida», «Opciones», «Contraseñas», etc.
+Oracle 26ai completo necesita alrededor de 4 GB de RAM y 15 GB de disco. Tienes tres alternativas
+sin cambiar de equipo:
 
-### No aparece ninguna ventana
-
-- Si estás conectado por SSH o no tienes escritorio, usa las ventanas de terminal: `./oracle-db.sh --tui instalar`.
-- Si falta zenity (el programa que dibuja las ventanas): `sudo apt install zenity`, o usa `--tui`.
-
-### Me vuelve a pedir la «Contraseña de administrador»
-
-- Si la escribes mal, la ventana aparece otra vez (Ubuntu da tres intentos).
-- Si la instalación dura más de 15 minutos, Ubuntu puede volver a pedirla para los últimos pasos. Es normal.
-
-### La barra de progreso parece parada
-
-Las descargas grandes (Docker Desktop y la imagen de Oracle) y la primera preparación de Oracle tardan varios
-minutos. El texto de la ventana dice qué está haciendo y cuánto tiempo lleva. Si quieres más detalle, mira el
-registro en `~/.local/state/oracle-db/`.
+1. **Sin Docker (<15 MB de RAM)**: usa el laboratorio SQL local incluido:
+   ```bash
+   oracle-db laboratorio
+   oracle-db ejercicios
+   ```
+2. **Oracle real en la nube (0 MB locales)**: abre Oracle Live SQL (`https://livesql.oracle.com`) o
+   crea una Autonomous Database Always Free y conecta su Wallet con `oracle-db remoto agregar`.
+3. **Modo bajo consumo con Docker**: si tienes entre 2 y 4 GB de RAM y 3–6 GB de disco, ejecuta
+   `oracle-db --modo bajo-consumo instalar` y elige Oracle 11g XE (~0,3 GB) o `gvenzl/oracle-free:23-slim`.
 
 ---
 
-## Durante la instalación
+## Problemas en Windows 10 y 11
 
-### «La descarga de la imagen oficial falla» (`i/o timeout`, `objectstorage…oraclecloud.com`)
+### PowerShell bloquea `oracle-db.ps1` («la ejecución de scripts está deshabilitada»)
 
-Tu red bloquea *Oracle Cloud Object Storage*, de donde se descargan las imágenes oficiales
-(ocurre en redes de algunos centros educativos: el DNS devuelve una dirección «sinkhole»).
-Puedes comprobarlo así:
+Ejecuta siempre a través de **`oracle-db.cmd`** (hace bypass únicamente para ese proceso sin
+relajar la política global de Windows). Si prefieres invocar `.ps1` directo en tu sesión:
 
-```bash
-getent hosts objectstorage.us-phoenix-1.oraclecloud.com   # si sale una IP 10.x.x.x o 192.168.x.x, está bloqueado
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\oracle-db.ps1
 ```
 
-**Solución:** elige una imagen de **Docker Hub** (`gvenzl/oracle-free` para 26ai/23ai, `gvenzl/oracle-xe`
-para 21c/18c/11g). La herramienta te la propone automáticamente. Es la misma base de datos, así que tus
-prácticas funcionan igual. Las ediciones **Enterprise y Standard** solo existen como imagen oficial: en una
-red así no se pueden descargar (prueba desde otra red).
+### Docker Desktop pide activar WSL 2 o falla al iniciar
 
-### Enterprise / Standard: «unauthorized», «denied» o no inicia sesión
+Abre PowerShell **como Administrador** y ejecuta:
 
-- Comprueba que **aceptaste la licencia** en <https://container-registry.oracle.com> → Database →
-  **enterprise** (con la misma cuenta).
-- Como contraseña se usa un **Auth Token** que se genera en tu perfil del registro, no la contraseña de tu
-  cuenta de Oracle.
-- El usuario es el correo de tu cuenta de Oracle.
+```powershell
+wsl --install --no-distribution
+wsl --set-default-version 2
+```
 
-### Enterprise / Standard: la base de datos tarda muchísimo en estar lista
+Reinicia Windows y comprueba que la virtualización (Intel VT-x / AMD-V) esté activada en la
+BIOS/UEFI. Luego vuelve a ejecutar `oracle-db.cmd instalar`.
 
-Es normal: la primera vez se crea entera y tarda **entre 15 y 45 minutos** (necesita además unos 4 GB de
-memoria para Docker). Las siguientes veces arranca en uno o dos minutos.
+### En Windows, el laboratorio local dice que falta Python
 
-### 11g XE no arranca: `ORA-00845: MEMORY_TARGET not supported on this system`
+El laboratorio interactivo (`laboratorio` / `ejercicios`) usa Python 3 (incluido de serie en Linux,
+opcional en Windows). Si quieres instalarlo en Windows (~25 MB):
 
-La 11g necesita memoria compartida. La herramienta ya crea el contenedor con `--shm-size=1g`; si lo creaste a
-mano, añade esa opción a `docker run`.
+```powershell
+winget install Python.Python.3.12
+```
+
+Sin Python siguen funcionando de forma nativa en PowerShell: `chuleta`, `error`, `validar-sql`,
+`plantillas`, `remoto`, `tunel`, `nube`, `generar-password` y toda la parte de Docker.
+
+### Rendimiento lento usando carpeta local (*bind mount*) en Windows
+
+Montar una carpeta de `C:\Users\...` dentro del contenedor Linux de Docker Desktop atraviesa el
+puente de archivos de WSL 2 y ralentiza mucho los ficheros `.dbf` de Oracle. Usa siempre un
+**volumen gestionado por Docker** (`oracle-26ai-datos`, la opción por defecto).
+
+### Acentos o eñes mal mostrados en la consola antigua (`cmd.exe`)
+
+Usa **Windows Terminal** o ejecuta a través de `oracle-db.cmd`, que cambia la página de códigos a
+UTF-8 (`chcp 65001`). El script `oracle-db.ps1` se guarda con UTF-8 BOM para ser compatible con
+Windows PowerShell 5.1.
+
+---
+
+## Problemas en Linux (Ubuntu / Debian / derivadas)
+
+### No aparece la ventana gráfica (Zenity)
+
+- Si estás por SSH o sin sesión gráfica, usa `--tui` (ventanas de terminal) o `--texto`.
+- Si falta Zenity: `sudo apt install zenity`.
 
 ### «La CPU no ofrece virtualización» / «No existe /dev/kvm»
 
-- **Ordenador normal:** activa la virtualización en la BIOS/UEFI. Suele llamarse *Intel Virtualization
-  Technology (VT-x)*, *AMD-V* o *SVM Mode*.
-- **Ubuntu dentro de una máquina virtual (VirtualBox, VMware, Hyper-V):** activa la *virtualización anidada*
-  en el programa de virtualización o, más sencillo, deja que la herramienta use **Docker Engine**.
+Activa Intel VT-x o AMD-V/SVM en la BIOS/UEFI. Si Linux corre dentro de una máquina virtual
+(VirtualBox/VMware), activa la virtualización anidada o elige **Docker Engine** (no necesita KVM).
 
-### «Hace falta CERRAR SESIÓN para continuar»
+### «Hace falta cerrar sesión para continuar»
 
-Se te ha añadido al grupo `kvm` y tu sesión actual aún no lo sabe. Cierra sesión, vuelve a entrar y ejecuta
-de nuevo `./oracle-db.sh instalar`: recordará tus respuestas (salvo las contraseñas).
+Tu usuario se añadió al grupo `kvm`. Cierra sesión, vuelve a entrar y ejecuta de nuevo
+`./oracle-db.sh instalar`: continuará desde donde quedó.
 
-### Docker Desktop no arranca o se queda en «Starting the Docker Engine…»
+### «error getting credentials» al descargar en Docker Desktop para Linux
 
-1. Comprueba que tienes acceso a KVM: `ls -l /dev/kvm` (tu usuario debe poder leer y escribir en él).
-2. Ciérralo y vuelve a abrirlo:
-
-   ```bash
-   systemctl --user restart docker-desktop
-   ```
-
-3. Mira los registros: `~/.docker/desktop/log/host/`.
-4. Como último recurso: en Docker Desktop, **Troubleshoot (icono del bicho) → Reset to factory defaults**
-   (borra imágenes y contenedores de Docker Desktop).
-
-### No aparece la ventana del acuerdo de Docker (Subscription Service Agreement)
-
-Abre **Docker Desktop** desde el menú de aplicaciones. La herramienta espera hasta 20 minutos a que lo aceptes.
-
-### «Docker Desktop solo tiene X GB de RAM»
-
-En Docker Desktop: **Settings → Resources → Advanced → Memory limit**. Súbelo a 4 GB o más y pulsa
-**Apply & restart**. Luego elige «Ya lo he cambiado: comprobar otra vez».
-
-### «Paquetes en conflicto» (`docker.io`, `podman-docker`…)
-
-Son versiones de Docker de Ubuntu, incompatibles con las oficiales. La herramienta las desinstala si se lo
-permites. Tus imágenes y contenedores de `/var/lib/docker` no se borran.
-
-### «No se pudo bloquear /var/lib/dpkg/lock» o apt se queda esperando
-
-Ubuntu está instalando actualizaciones en segundo plano. La herramienta espera hasta 5 minutos. Si sigue igual,
-espera a que termine el «Actualizador de software» y vuelve a ejecutarla.
-
-### «error getting credentials» al descargar la imagen
-
-Docker Desktop guarda las credenciales con `pass`, que no está inicializado. La herramienta reintenta la
-descarga de forma anónima (las imágenes Free y XE son públicas). Si quieres usar `docker login`, sigue la
-[guía de Docker para inicializar `pass`](https://docs.docker.com/desktop/setup/sign-in/#signing-in-with-docker-desktop-for-linux).
-
-### «El puerto 1521 ya lo usa otro programa»
-
-Otra base de datos (u otro contenedor) ya usa el puerto. Averigua cuál:
-
-```bash
-ss -ltnp | grep 1521
-docker ps
-```
-
-El asistente ya te propone el siguiente puerto libre (por ejemplo, `1522`): así puedes tener varias versiones
-de Oracle a la vez. Usa ese puerto al conectarte (`oracle-db info` te lo recuerda).
+Ocurre cuando `pass` no está inicializado en el escritorio. La herramienta reintenta de forma
+anónima automáticamente para imágenes públicas Free y XE.
 
 ---
 
-## Al conectarte
+## Red e imágenes
 
-El **servicio** depende de la versión: `FREEPDB1` (26ai/23ai), `XEPDB1` (21c/18c XE), `XE` (11g) u
-`ORCLPDB1` (Enterprise/Standard). `oracle-db info` te dice el tuyo.
+### La descarga oficial falla (`i/o timeout`, `objectstorage...oraclecloud.com`)
+
+Algunas redes (p. ej. institutos o redes corporativas) bloquean *Oracle Cloud Object Storage*.
+El asistente lo detecta y propone Docker Hub (`gvenzl/oracle-free` o `gvenzl/oracle-xe`). Las
+ediciones Enterprise/Standard solo existen en el registro oficial de Oracle y requieren cuenta y
+Auth Token.
+
+### El puerto 1521 ya está ocupado
+
+Comprueba qué lo usa:
+- Linux: `ss -ltnp | grep 1521` y `docker ps -a`
+- Windows: `Get-NetTCPConnection -LocalPort 1521` y `docker ps -a`
+
+El instalador comprueba tanto puertos activos como contenedores detenidos y propone el siguiente
+libre (1522, 1523…).
+
+---
+
+## Errores frecuentes de Oracle (`ORA-*`)
+
+Puedes consultarlos sin Internet en cualquier momento con `oracle-db error <numero>` (por ejemplo
+`oracle-db error 12514`). Resumen de los más habituales:
 
 | Error | Causa habitual | Solución |
 |---|---|---|
-| `ORA-12541: No listener` / conexión rechazada | Oracle o Docker están parados | `oracle-db iniciar` |
-| `ORA-12514: … service … is not registered` | La base de datos aún está arrancando, o el servicio no es el de tu versión | Espera un minuto; `oracle-db estado` y `oracle-db info` |
-| `ORA-12514` usando «SID» | En SQL Developer elegiste **SID** en vez de **Nombre del servicio** | Usa **Nombre del servicio** con el de tu versión |
-| `ORA-01017: invalid username/password` | Contraseña incorrecta (distingue mayúsculas y minúsculas) | `oracle-db password` |
-| `ORA-28000: the account is locked` | Demasiados intentos fallidos | `oracle-db password` (también desbloquea) |
-| `ORA-65096: invalid common user or role name` | Estás creando usuarios en el contenedor raíz (CDB) | Conéctate a tu PDB o usa `oracle-db crear-usuario` |
-| `ORA-01950: no privileges on tablespace` | Usuario creado a mano sin cuota | `ALTER USER x QUOTA UNLIMITED ON USERS;` |
-| `ORA-01919: role 'DB_DEVELOPER_ROLE' does not exist` | Ese rol solo existe desde 23ai | En 21c/19c/18c/11g concede los permisos sueltos (ver [pasos manuales](PASOS_MANUALES.md)) |
-
-### «oracle-db: orden no encontrada»
-
-La carpeta `~/.local/bin` se añade al PATH al iniciar sesión. Ejecuta `source ~/.profile` o cierra sesión
-y vuelve a entrar. Mientras tanto: `~/.local/bin/oracle-db`.
-
-### Olvidé la contraseña
-
-```bash
-oracle-db password
-```
-
-La herramienta entra como SYSDBA desde dentro del contenedor, así que **no necesita la contraseña antigua**.
-
-### SQL Developer pide «the full pathname of a JDK installation»
-
-Escribe `/usr/lib/jvm/java-17-openjdk-amd64` y pulsa Enter (solo la primera vez).
+| `ORA-00845` | `/dev/shm` insuficiente (frecuente en 11g XE) | Arrancar con `--shm-size=1g` (ya aplicado por defecto) |
+| `ORA-00942` | Tabla no existe o estás en la CDB raíz | Verifica `SHOW CON_NAME;` y `SELECT table_name FROM user_tables;` |
+| `ORA-01017` | Usuario o clave erróneos (distingue mayúsculas) | Restablece con `oracle-db password` |
+| `ORA-01950` | Usuario sin cuota en el tablespace | `ALTER USER x QUOTA UNLIMITED ON USERS;` |
+| `ORA-12514` | Servicio erróneo o BD todavía arrancando | Usa **Nombre del servicio** (`FREEPDB1`/`XEPDB1`/`XE`), no SID; mira `oracle-db info` |
+| `ORA-12541` | Sin listener (Oracle o Docker detenidos) | `oracle-db iniciar` |
+| `ORA-28000` | Cuenta bloqueada tras varios fallos | `oracle-db password` o `oracle-db usuarios desbloquear <usuario>` |
+| `ORA-65096` | Creando usuario en CDB sin prefijo `C##` | Cambia a la PDB (`ALTER SESSION SET CONTAINER = FREEPDB1;`) o usa `oracle-db crear-usuario` |
 
 ---
 
 ## Empezar de cero
 
 ```bash
-oracle-db desinstalar      # marca «Datos» para borrar también la base de datos (pide escribir BORRAR)
-./oracle-db.sh instalar
+oracle-db desinstalar      # marca «Datos» solo si quieres borrar también tus tablas (pide BORRAR)
 ```
-
-Si instalaste Oracle a mano con otro nombre de contenedor, bórralo antes:
-
-```bash
-docker rm -f <nombre>
-docker volume rm <volumen>
-```
-
----
-
-## Pedir ayuda
-
-Si nada de esto funciona, abre una *issue* en el repositorio. Adjunta la salida de `oracle-db comprobar`
-y el último registro de `~/.local/state/oracle-db/`. Los registros no contienen contraseñas.

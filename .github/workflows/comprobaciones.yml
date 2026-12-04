@@ -8,24 +8,49 @@ permissions:
   contents: read
 
 jobs:
-  script:
+  linux:
+    name: Linux (Ubuntu 24.04)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Sintaxis de bash
-        run: bash -n oracle-db.sh
+      - name: Sintaxis de bash y Python
+        run: |
+          bash -n oracle-db.sh tests/zenity-falso tests/prueba-gui.sh tests/prueba-cli.sh
+          python3 -m py_compile lib/oracle_lab.py
 
       - name: ShellCheck
-        run: shellcheck --severity=warning oracle-db.sh tests/zenity-falso tests/prueba-gui.sh
+        run: shellcheck --severity=warning oracle-db.sh tests/zenity-falso tests/prueba-gui.sh tests/prueba-cli.sh
+
+      - name: Pruebas CLI, seguridad y laboratorio SQL
+        run: tests/prueba-cli.sh
 
       - name: Interfaz gráfica simulada (zenity falso)
         run: tests/prueba-gui.sh
 
-      - name: Ayuda y versión
+      - name: Ayuda, versión y diagnóstico
         run: |
           ./oracle-db.sh --version
           ./oracle-db.sh ayuda
+          ./oracle-db.sh comprobar
 
-      - name: Diagnóstico (no cambia nada)
-        run: ./oracle-db.sh comprobar
+  windows:
+    name: Windows (PowerShell)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pruebas en Windows PowerShell 5.1
+        shell: powershell
+        run: .\tests\prueba-windows.ps1
+
+      - name: Pruebas en PowerShell 7
+        shell: pwsh
+        run: .\tests\prueba-windows.ps1
+
+      - name: Lanzador .cmd (versión, ayuda y diagnóstico)
+        shell: cmd
+        run: |
+          oracle-db.cmd --version
+          oracle-db.cmd ayuda
+          oracle-db.cmd comprobar

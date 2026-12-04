@@ -2,6 +2,10 @@
 .pruebas/
 *.log
 
+# Python
+__pycache__/
+*.pyc
+
 # Editores y sistema
 .vscode/
 .idea/
