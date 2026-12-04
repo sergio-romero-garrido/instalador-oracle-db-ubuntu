@@ -2518,8 +2518,8 @@ function Invoke-LintSql {
     if ($py -and $lab) {
         $largs = @($lab, '--validar', $FilePath)
         if ($Strict) { $largs += '--estricto' }
-        & $py @largs
-        return $LASTEXITCODE
+        & $py @largs | Out-Host
+        return [int]$LASTEXITCODE
     }
     # Analizador nativo en PowerShell (0 dependencias)
     $lines = Get-Content -Path $FilePath -Encoding UTF8
@@ -3241,8 +3241,10 @@ function Invoke-Main {
 # Solo arranca el despachador si el script se ejecuta directamente (permite dot-source en pruebas)
 if ($MyInvocation.InvocationName -ne '.') {
     try {
-        $exitCode = Invoke-Main -RawArgs $args
-        exit $exitCode
+        $res = Invoke-Main -RawArgs $args
+        if ($res -is [array]) { $res = $res[-1] }
+        if ($res -is [int]) { exit $res }
+        exit 0
     } catch {
         Write-Err $_.Exception.Message
         exit 1
